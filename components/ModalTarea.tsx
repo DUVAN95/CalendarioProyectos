@@ -55,7 +55,6 @@ export function ModalTarea({
   }, [])
 
   function cerrar() {
-    if (guardando) return
     dialogo.current?.close()
   }
 
@@ -84,13 +83,14 @@ export function ModalTarea({
     <dialog
       ref={dialogo}
       aria-labelledby={tituloId}
-      className="w-[min(100%-2rem,32rem)] rounded-3xl border border-line bg-paper-2 p-0 text-ink shadow-xl backdrop:bg-ink/40"
+      className="fixed inset-0 z-50 m-auto h-fit max-h-[calc(100dvh-2rem)] w-[min(100%-2rem,32rem)] overflow-y-auto rounded-3xl border border-line bg-paper-2 p-0 text-ink shadow-xl backdrop:bg-ink/40"
       onClose={onCerrar}
       onClick={(event) => {
         if (event.target === dialogo.current) cerrar()
       }}
       onCancel={(event) => {
-        if (guardando) event.preventDefault()
+        event.preventDefault()
+        cerrar()
       }}
     >
       <form
@@ -136,7 +136,7 @@ export function ModalTarea({
               {confirmarBorrado ? 'Confirmar eliminación' : 'Eliminar'}
             </button>
           ) : null}
-          <button type="button" className={btnSecundario} onClick={cerrar} disabled={guardando}>
+          <button type="button" className={btnSecundario} onClick={cerrar}>
             Cancelar
           </button>
           <button type="submit" className={btn} disabled={guardando}>

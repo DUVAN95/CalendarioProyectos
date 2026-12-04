@@ -124,11 +124,11 @@ const hojaExportada = exportado.getWorksheet('Tareas')
 const estadoHecha = hojaExportada?.getRow(3).getCell(3)
 const estadoPendiente = hojaExportada?.getRow(8).getCell(3)
 const relleno = (celda: typeof estadoHecha) => (celda?.fill && celda.fill.type === 'pattern' ? celda.fill.fgColor?.argb : '')
-afirmar(hojaExportada?.getRow(1).getCell(1).value === 'Tareas cargadas por el Excel', 'La primera tabla son las tareas del Excel')
+afirmar(hojaExportada?.getRow(1).getCell(1).value === 'Tareas cargadas Originalmente', 'La primera tabla son las tareas del Excel')
 afirmar(hojaExportada?.getRow(2).getCell(3).value === 'Estado' && hojaExportada?.getRow(2).getCell(4).value === 'Notas', 'Cada tabla trae Estado y deja Notas al final')
 afirmar(estadoHecha?.value === 'completadas' && relleno(estadoHecha) === 'FF22C55E', 'La tarea finalizada dice completadas en verde')
 afirmar(hojaExportada?.getRow(4).getCell(1).value === 'Total' && hojaExportada?.getRow(4).getCell(2).value === 2, 'La tabla del Excel cierra con el total de horas')
-afirmar(hojaExportada?.getRow(6).getCell(1).value === 'Tareas añadidas manualmente', 'La segunda tabla son las tareas manuales')
+afirmar(hojaExportada?.getRow(6).getCell(1).value === 'Tareas añadidas', 'La segunda tabla son las tareas manuales')
 afirmar(estadoPendiente?.value === 'por completar' && relleno(estadoPendiente) === 'FFFFFFFF', 'La tarea pendiente dice por completar en blanco')
 afirmar(hojaExportada?.getRow(9).getCell(1).value === 'Total' && hojaExportada?.getRow(9).getCell(2).value === 1.5, 'La tabla manual cierra con el total de horas')
 
@@ -162,6 +162,21 @@ afirmar(reorden.tareas[0]?.nombre === 'B', 'Reordenar deja primero a la tarea so
 const marcada = programar('2026-03-02', [{ nombre: 'Cierre', horas: 3, color: '#c24d2c', finalizada: true }])
 afirmar(marcada.tareas[0]?.finalizada === true, 'La marca de finalizada se conserva')
 afirmar(marcada.tareas[0]?.color === '#c24d2c', 'Finalizar no reemplaza el color guardado')
+const paleta = ['#c24d2c', '#1f4f45', '#8a5a12', '#1e3a5f', '#8e2f45', '#3d5c28', '#53447a', '#7a3e28']
+const ocupadas = paleta.map((color, indice) => ({ nombre: `Base ${indice}`, horas: 1, color }))
+const primeraNueva = programar('2026-03-02', [...ocupadas, { nombre: 'Nueva 1', horas: 1 }])
+const segundaNueva = programar('2026-03-02', [
+  ...primeraNueva.tareas.map((tarea) => ({ nombre: tarea.nombre, horas: tarea.horas, color: tarea.color })),
+  { nombre: 'Nueva 2', horas: 1 },
+])
+const terceraNueva = programar('2026-03-02', [
+  ...segundaNueva.tareas.map((tarea) => ({ nombre: tarea.nombre, horas: tarea.horas, color: tarea.color })),
+  { nombre: 'Nueva 3', horas: 1 },
+])
+const coloresNuevos = ['Nueva 1', 'Nueva 2', 'Nueva 3'].map(
+  (nombre) => terceraNueva.tareas.find((tarea) => tarea.nombre === nombre)?.color,
+)
+afirmar(new Set(coloresNuevos).size === 3, 'Tres tareas nuevas seguidas no repiten el color')
 afirmar(reorden.tareas[0]?.color === mismoDia.tareas[1]?.color, 'La tarea movida conserva su color')
 afirmar(reorden.tareas[1]?.color === mismoDia.tareas[0]?.color, 'La otra tarea también conserva su color')
 exigir(reorden, 0, '2026-03-02', 5, 0, 8)

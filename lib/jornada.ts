@@ -276,12 +276,15 @@ export function programar(fechaSolicitada: string, tareasEntrada: TareaEntrada[]
   }
 
   const coloresUsados = new Set(tareas.flatMap((tarea) => (tarea.color ? [tarea.color] : [])))
+  let rotacion = tareas.filter((tarea) => tarea.color).length
   const tareasProgramadas: TareaProgramada[] = tareas.map((tarea, posicion) => {
     const inicio = tarea.segmentos[0].fecha
     const fin = tarea.segmentos[tarea.segmentos.length - 1].fecha
     let color = tarea.color
     if (!color) {
-      color = COLORES.find((candidato) => !coloresUsados.has(candidato)) ?? COLORES[posicion % COLORES.length]
+      const libre = COLORES.find((candidato) => !coloresUsados.has(candidato))
+      color = libre ?? COLORES[rotacion % COLORES.length]
+      rotacion += 1
       coloresUsados.add(color)
     }
     return {

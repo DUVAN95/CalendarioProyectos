@@ -31,6 +31,11 @@ function paraGuardar(tareas: TareaEntrada[]) {
   }))
 }
 
+function cerrarDialogoAbierto() {
+  const nodo = document.querySelector('dialog')
+  if (nodo instanceof HTMLDialogElement && nodo.open) nodo.close()
+}
+
 function tituloDelDia(cronograma: DatosCronograma, fecha: string): string {
   for (const semana of cronograma.semanas) {
     const dia = semana.dias.find((item) => item.fecha === fecha)
@@ -57,134 +62,152 @@ export function PlanActividad({
   const [errorModal, setErrorModal] = useState<string | null>(null)
   const ocupado = useRef(false)
   const guardado = useRef(firma(tareasDelCronograma(cronograma)))
+  const vigente = useRef(cronograma)
+  const cola = useRef<Promise<void>>(Promise.resolve())
 
   useEffect(() => {
     if (ocupado.current) return
+    vigente.current = cronograma
     guardado.current = firma(tareasDelCronograma(cronograma))
     setActual(cronograma)
   }, [cronograma])
 
+  function publicar(siguiente: DatosCronograma) {
+    vigente.current = siguiente
+    setActual(siguiente)
+  }
+
+  function encolar(trabajo: () => Promise<{ error: string } | null>, firmaEsperada: string, previa: DatosCronograma) {
+    ocupado.current = true
+    setGuardando(true)
+    const ejecucion = cola.current
+      .then(async () => {
+        const resultado = await trabajo()
+        if (resultado?.error) {
+          setError(resultado.error)
+          if (firma(tareasDelCronograma(vigente.current)) === firmaEsperada) publicar(previa)
+          return
+        }
+        guardado.current = firmaEsperada
+      })
+      .catch((causa) => {
+        console.error(causa)
+        setError('No se pudo guardar el cambio.')
+        if (firma(tareasDelCronograma(vigente.current)) === firmaEsperada) publicar(previa)
+      })
+      .finally(() => {
+        if (cola.current === ejecucion) {
+          ocupado.current = false
+          setGuardando(false)
+        }
+      })
+    cola.current = ejecucion
+  }
+
   async function mover(indice: number, fecha: string, posicion: number) {
-    if (ocupado.current) return
-    const tareas = reubicarTarea(actual, indice, fecha, posicion)
-    if (firma(tareas) === firma(tareasDelCronograma(actual))) return
+    const base = vigente.current
+    const tareas = reubicarTarea(base, indice, fecha, posicion)
+    if (firma(tareas) === firma(tareasDelCronograma(base))) return
 
     let siguiente: DatosCronograma
     try {
-      siguiente = programar(actual.fechaSolicitada, tareas)
+      siguiente = programar(base.fechaSolicitada, tareas)
     } catch (causa) {
       console.error(causa)
       setError('No se pudo recalcular las horas con ese movimiento.')
       return
     }
 
-    const anterior = actual
-    setActual(siguiente)
+    const firmaEsperada = firma(tareasDelCronograma(siguiente))
+    publicar(siguiente)
     setError(null)
-    ocupado.current = true
-    setGuardando(true)
-    const resultado = await guardarOrdenTareas(
-      proyectoId,
-      actividadId,
-      tareas.map((tarea) => ({
-        nombre: tarea.nombre,
-        horas: tarea.horas,
-        notas: tarea.notas ?? '',
-        ...(tarea.noAntesDe ? { noAntesDe: tarea.noAntesDe } : {}),
-        ...(tarea.color ? { color: tarea.color } : {}),
-        ...(tarea.finalizada ? { finalizada: true } : {}),
-        ...(tarea.manual === true ? { manual: true } : tarea.manual === false ? { manual: false } : {}),
-      })),
+    encolar(
+      () =>
+        guardarOrdenTareas(
+          proyectoId,
+          actividadId,
+          tareas.map((tarea) => ({
+            nombre: tarea.nombre,
+            horas: tarea.horas,
+            notas: tarea.notas ?? '',
+            ...(tarea.noAntesDe ? { noAntesDe: tarea.noAntesDe } : {}),
+            ...(tarea.color ? { color: tarea.color } : {}),
+            ...(tarea.finalizada ? { finalizada: true } : {}),
+            ...(tarea.manual === true ? { manual: true } : tarea.manual === false ? { manual: false } : {}),
+          })),
+        ),
+      firmaEsperada,
+      base,
     )
-    ocupado.current = false
-    setGuardando(false)
-
-    if (resultado?.error) {
-      setActual(anterior)
-      setError(resultado.error)
-      return
-    }
-
-    guardado.current = firma(tareas)
   }
 
   async function alternarFinalizada(indice: number) {
-    if (ocupado.current) return
-    const anterior = actual
+    const base = vigente.current
     const siguiente: DatosCronograma = {
-      ...actual,
-      tareas: actual.tareas.map((tarea) => (tarea.indice === indice ? { ...tarea, finalizada: !tarea.finalizada } : tarea)),
+      ...base,
+      tareas: base.tareas.map((tarea) => (tarea.indice === indice ? { ...tarea, finalizada: !tarea.finalizada } : tarea)),
     }
     const tareas = tareasDelCronograma(siguiente)
-    setActual(siguiente)
+    const firmaEsperada = firma(tareas)
+    publicar(siguiente)
     setError(null)
-    ocupado.current = true
-    setGuardando(true)
-    const resultado = await guardarOrdenTareas(
-      proyectoId,
-      actividadId,
-      tareas.map((tarea) => ({
-        nombre: tarea.nombre,
-        horas: tarea.horas,
-        notas: tarea.notas ?? '',
-        ...(tarea.noAntesDe ? { noAntesDe: tarea.noAntesDe } : {}),
-        ...(tarea.color ? { color: tarea.color } : {}),
-        ...(tarea.finalizada ? { finalizada: true } : {}),
-        ...(tarea.manual === true ? { manual: true } : tarea.manual === false ? { manual: false } : {}),
-      })),
+    encolar(
+      () =>
+        guardarOrdenTareas(
+          proyectoId,
+          actividadId,
+          tareas.map((tarea) => ({
+            nombre: tarea.nombre,
+            horas: tarea.horas,
+            notas: tarea.notas ?? '',
+            ...(tarea.noAntesDe ? { noAntesDe: tarea.noAntesDe } : {}),
+            ...(tarea.color ? { color: tarea.color } : {}),
+            ...(tarea.finalizada ? { finalizada: true } : {}),
+            ...(tarea.manual === true ? { manual: true } : tarea.manual === false ? { manual: false } : {}),
+          })),
+        ),
+      firmaEsperada,
+      base,
     )
-    ocupado.current = false
-    setGuardando(false)
-    if (resultado?.error) {
-      setActual(anterior)
-      setError(resultado.error)
-      return
-    }
-    guardado.current = firma(tareas)
   }
 
   async function guardarBorrador(borrador: BorradorTarea) {
-    if (!modal || ocupado.current) return
-    const anteriores = tareasDelCronograma(actual)
+    if (!modal) return
+    const base = vigente.current
+    const anteriores = tareasDelCronograma(base)
     const tareas =
       modal.modo === 'crear'
-        ? insertarTareaEnDia(actual, borrador, modal.fecha)
+        ? insertarTareaEnDia(base, borrador, modal.fecha)
         : anteriores.map((tarea, indice) =>
-            actual.tareas[indice]?.indice === modal.indice ? { ...tarea, ...borrador } : tarea,
+            base.tareas[indice]?.indice === modal.indice ? { ...tarea, ...borrador } : tarea,
           )
 
     let siguiente: DatosCronograma
     try {
-      siguiente = programar(actual.fechaSolicitada, tareas)
+      siguiente = programar(base.fechaSolicitada, tareas)
     } catch (causa) {
       console.error(causa)
       setErrorModal('No se pudo recalcular el calendario con esa tarea.')
       return
     }
 
-    const previa = actual
-    setActual(siguiente)
+    const firmaEsperada = firma(tareasDelCronograma(siguiente))
+    publicar(siguiente)
     setError(null)
     setErrorModal(null)
-    ocupado.current = true
-    setGuardando(true)
-    const resultado = await reemplazarTareas(proyectoId, actividadId, paraGuardar(tareasDelCronograma(siguiente)))
-    ocupado.current = false
-    setGuardando(false)
-
-    if (resultado?.error) {
-      setActual(previa)
-      setErrorModal(resultado.error)
-      return
-    }
-
-    guardado.current = firma(tareasDelCronograma(siguiente))
+    cerrarDialogoAbierto()
     setModal(null)
+    encolar(
+      () => reemplazarTareas(proyectoId, actividadId, paraGuardar(tareasDelCronograma(siguiente))),
+      firmaEsperada,
+      base,
+    )
   }
 
   async function eliminarTarea() {
-    if (!modal || modal.modo !== 'editar' || ocupado.current) return
-    const tareas = tareasDelCronograma(actual).filter((_, indice) => actual.tareas[indice]?.indice !== modal.indice)
+    if (!modal || modal.modo !== 'editar') return
+    const base = vigente.current
+    const tareas = tareasDelCronograma(base).filter((_, indice) => base.tareas[indice]?.indice !== modal.indice)
     if (tareas.length === 0) {
       setErrorModal('La actividad necesita al menos una tarea.')
       return
@@ -192,31 +215,24 @@ export function PlanActividad({
 
     let siguiente: DatosCronograma
     try {
-      siguiente = programar(actual.fechaSolicitada, tareas)
+      siguiente = programar(base.fechaSolicitada, tareas)
     } catch (causa) {
       console.error(causa)
       setErrorModal('No se pudo recalcular el calendario sin esa tarea.')
       return
     }
 
-    const previa = actual
-    setActual(siguiente)
+    const firmaEsperada = firma(tareasDelCronograma(siguiente))
+    publicar(siguiente)
     setError(null)
     setErrorModal(null)
-    ocupado.current = true
-    setGuardando(true)
-    const resultado = await reemplazarTareas(proyectoId, actividadId, paraGuardar(tareasDelCronograma(siguiente)))
-    ocupado.current = false
-    setGuardando(false)
-
-    if (resultado?.error) {
-      setActual(previa)
-      setErrorModal(resultado.error)
-      return
-    }
-
-    guardado.current = firma(tareasDelCronograma(siguiente))
+    cerrarDialogoAbierto()
     setModal(null)
+    encolar(
+      () => reemplazarTareas(proyectoId, actividadId, paraGuardar(tareasDelCronograma(siguiente))),
+      firmaEsperada,
+      base,
+    )
   }
 
   const tareaModal = modal?.modo === 'editar' ? actual.tareas.find((tarea) => tarea.indice === modal.indice) : null
@@ -254,6 +270,26 @@ export function PlanActividad({
         <ReglasJornada compacta />
       </div>
 
+      <div className="mt-6">
+        <Cronograma
+          cronograma={actual}
+          hoy={hoy}
+          guardando={guardando}
+          onMover={mover}
+          onFinalizar={alternarFinalizada}
+          onAgregar={(fecha) => {
+            setErrorModal(null)
+            setModal({ modo: 'crear', fecha })
+          }}
+          onEditar={(indice) => {
+            setErrorModal(null)
+            setModal({ modo: 'editar', indice })
+          }}
+        />
+      </div>
+
+      {error ? <p className="mt-4 rounded-2xl bg-holiday px-4 py-3 text-sm leading-6 text-ink">{error}</p> : null}
+
       <div className="mt-6 overflow-hidden rounded-3xl border border-line bg-paper-2">
         <table className="w-full text-left text-sm">
           <thead className="bg-soft text-muted">
@@ -280,33 +316,12 @@ export function PlanActividad({
           </tbody>
         </table>
       </div>
-
-      {error ? <p className="mt-4 rounded-2xl bg-holiday px-4 py-3 text-sm leading-6 text-ink">{error}</p> : null}
-
-      <div className="mt-6">
-        <Cronograma
-          cronograma={actual}
-          hoy={hoy}
-          guardando={guardando}
-          onMover={mover}
-          onFinalizar={alternarFinalizada}
-          onAgregar={(fecha) => {
-            setErrorModal(null)
-            setModal({ modo: 'crear', fecha })
-          }}
-          onEditar={(indice) => {
-            setErrorModal(null)
-            setModal({ modo: 'editar', indice })
-          }}
-        />
-      </div>
       {modal?.modo === 'crear' ? (
         <ModalTarea
           key={`crear-${modal.fecha}`}
           titulo="Nueva tarea"
           detalle={`Queda al inicio del ${tituloDelDia(actual, modal.fecha)}. Si ese día ya trae horas de una tarea anterior, esta queda debajo.`}
           inicial={{ nombre: '', horas: '', notas: '' }}
-          guardando={guardando}
           error={errorModal}
           confirmarTexto="Crear tarea"
           onCerrar={() => setModal(null)}
@@ -322,7 +337,6 @@ export function PlanActividad({
             horas: Number.isInteger(tareaModal.horas) ? String(tareaModal.horas) : String(tareaModal.horas),
             notas: tareaModal.notas,
           }}
-          guardando={guardando}
           error={errorModal}
           confirmarTexto="Guardar tarea"
           onCerrar={() => setModal(null)}

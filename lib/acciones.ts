@@ -271,7 +271,6 @@ export async function reemplazarTareas(
 
   revalidatePath(`/proyectos/${proyectoId}`)
   revalidatePath(`/proyectos/${proyectoId}/actividades/${actividadId}`)
-  refresh()
   return null
 }
 
@@ -318,7 +317,6 @@ export async function guardarOrdenTareas(
 
   revalidatePath(`/proyectos/${proyectoId}`)
   revalidatePath(`/proyectos/${proyectoId}/actividades/${actividadId}`)
-  refresh()
   return null
 }
 

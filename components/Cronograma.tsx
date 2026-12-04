@@ -99,7 +99,7 @@ export function Cronograma({
   const indiceArrastre = useRef<number | null>(null)
 
   function alArrastrar(event: ReactDragEvent<HTMLLIElement>, indice: number) {
-    if (!onMover || guardando) {
+    if (!onMover) {
       event.preventDefault()
       return
     }
@@ -257,8 +257,8 @@ export function Cronograma({
                                 {mostrarLinea ? <li className="h-1 rounded-full bg-pine" aria-hidden /> : null}
                                 <li
                                   data-indice={tarea.indice}
-                                  draggable={Boolean(onMover) && !guardando}
-                                  className={`rounded-xl px-2.5 py-2 ${tarea.finalizada ? 'text-ink ring-1 ring-line' : 'text-white'} ${onMover ? 'cursor-grab active:cursor-grabbing' : ''} ${esArrastrada ? 'opacity-40' : ''}`}
+                                  draggable={Boolean(onMover)}
+                                  className={`select-none rounded-xl px-2.5 py-2 ${tarea.finalizada ? 'text-ink' : 'text-white'} ${tarea.manual === true ? (tarea.finalizada ? 'ring-1 ring-line' : '') : 'ring-2 ring-white shadow-[0_0_0_1px_rgba(28,25,23,0.9)]'} ${onMover ? 'cursor-grab active:cursor-grabbing' : ''} ${esArrastrada ? 'opacity-40' : ''}`}
                                   style={{ background: colorMostrado(tarea) }}
                                   title="Doble clic para editar"
                                   onDoubleClick={(event) => {
@@ -275,7 +275,14 @@ export function Cronograma({
                                   onDragEnd={alTerminar}
                                 >
                                   <div className="flex items-start justify-between gap-2">
-                                    <p className="text-sm leading-5">{tarea.nombre}</p>
+                                    <div className="min-w-0">
+                                      <p className="text-sm leading-5">{tarea.nombre}</p>
+                                      {tarea.notas ? (
+                                        <p className={`mt-0.5 text-[10px] leading-3 ${tarea.finalizada ? 'text-muted' : 'text-white/75'}`}>
+                                          {tarea.notas}
+                                        </p>
+                                      ) : null}
+                                    </div>
                                     {esUltimoDia ? (
                                       <span
                                         data-check
